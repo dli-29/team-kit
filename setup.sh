@@ -1,0 +1,148 @@
+#!/bin/bash
+set -u
+
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+VAULT="$HOME/Documents/Team Vault"
+DAY="$(date +%Y-%m-%d)"
+MODE=full
+case "${1:-}" in
+  "") ;;
+  --check) MODE=check ;;
+  --config-only) MODE=config ;;
+  *) echo "Usage: bash setup.sh [--check | --config-only]"; exit 2 ;;
+esac
+
+FORMULAS="git gh node uv jq rtk supabase/tap/supabase"
+NPM_PKGS="vercel:vercel typescript:tsc typescript-language-server:typescript-language-server"
+CASKS="cmux:cmux obsidian:Obsidian raycast:Raycast claude:Claude wispr-flow:Wispr_Flow"
+MARKETS="anthropics/claude-plugins-official pbakaus/impeccable Owl-Listener/designer-skills higgsfield-ai/skills https://github.com/affaan-m/ECC.git"
+PLUGINS_ON="superpowers@claude-plugins-official frontend-design@claude-plugins-official context7@claude-plugins-official playwright@claude-plugins-official vercel@claude-plugins-official supabase@anthropic-plugin-directory typescript-lsp@claude-plugins-official firecrawl@claude-plugins-official impeccable@impeccable ui-design@designer-skills interaction-design@designer-skills visual-critique@designer-skills"
+PLUGINS_OFF="ecc@ecc higgsfield@higgsfield greptile@claude-plugins-official linear@claude-plugins-official"
+SKILLS="interview long-running-agent new-hackathon motion-design"
+TOOLS="git gh node uv jq rtk supabase vercel typescript-language-server claude graphify claude-to-vault"
+
+FAIL=0
+ok() { printf '\033[32m  OK  \033[0m %s\n' "$1"; }
+bad() { printf '\033[31m  MISS\033[0m %s\n' "$1"; FAIL=1; }
+note() { printf '\033[33m  NOTE\033[0m %s\n' "$1"; }
+step() { printf '\n\033[1m%s\033[0m\n' "$1"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+
+install_brew() {
+  step "Homebrew"
+  if ! have brew; then
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  fi
+  grep -q 'brew shellenv' "$HOME/.zprofile" 2>/dev/null || echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> "$HOME/.zprofile"
+  grep -q '.local/bin' "$HOME/.zshrc" 2>/dev/null || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
+  for f in $FORMULAS; do
+    have "${f##*/}" || brew install "$f"
+  done
+  for pair in $CASKS; do
+    app="${pair#*:}"; app="${app//_/ }"
+    [ -d "/Applications/$app.app" ] || brew install --cask "${pair%%:*}"
+  done
+  for pair in $NPM_PKGS; do
+    have "${pair#*:}" || npm install -g "${pair%%:*}"
+  done
+}
+
+install_cli() {
+  step "Claude Code, Graphify, RTK"
+  have claude || curl -fsSL https://claude.ai/install.sh | bash
+  have graphify || { uv tool install graphifyy && graphify install; }
+  [ -f "$CFG/RTK.md" ] || rtk init -g --auto-patch
+  gh auth status >/dev/null 2>&1 || gh auth login --web --git-protocol https
+}
+
+install_config() {
+  step "Settings, skills, plugins"
+  mkdir -p "$CFG/skills" "$CFG/backups" "$HOME/.local/bin" "$VAULT"
+
+  for s in $SKILLS; do
+    t="$CFG/skills/$s"
+    if [ -e "$t" ] && [ ! -L "$t" ]; then
+      mkdir -p "$CFG/backups/skills-$DAY"
+      mv "$t" "$CFG/backups/skills-$DAY/"
+    fi
+    ln -sfn "$KIT/skills/$s" "$t"
+  done
+
+  cp "$KIT/templates/statusline.sh" "$CFG/statusline.sh"
+  install -m 755 "$KIT/bin/claude-to-vault" "$HOME/.local/bin/claude-to-vault"
+  if ! grep -q "^# About me" "$CFG/CLAUDE.md" 2>/dev/null; then
+    { cat "$KIT/templates/CLAUDE.md"; [ -f "$CFG/CLAUDE.md" ] && { echo; cat "$CFG/CLAUDE.md"; }; } > "$CFG/CLAUDE.md.new"
+    mv "$CFG/CLAUDE.md.new" "$CFG/CLAUDE.md"
+  fi
+
+  if have claude; then
+    for m in $MARKETS; do claude plugin marketplace add "$m" >/dev/null 2>&1; done
+    for p in $PLUGINS_ON $PLUGINS_OFF; do
+      claude plugin list --json 2>/dev/null | jq -e --arg p "$p" 'any(.[]; .id == $p)' >/dev/null \
+        || claude plugin install "$p" --scope user >/dev/null 2>&1 \
+        || note "Could not install $p. Install it inside Claude with /plugin."
+    done
+    claude mcp get agentation >/dev/null 2>&1 \
+      || claude mcp add --scope user agentation -- npx -y agentation-mcp server >/dev/null
+  else
+    note "Claude Code is missing, so plugins were skipped. Run this script again after you install it."
+  fi
+
+  tpl="$(jq --arg h "$HOME" --arg c "$CFG" --arg k "$KIT" \
+    'walk(if type == "string" then gsub("__HOME__"; $h) | gsub("__CFG__"; $c) | gsub("__KIT__"; $k) else . end)' \
+    "$KIT/templates/settings.json")"
+  if [ -f "$CFG/settings.json" ]; then
+    bak="$CFG/backups/settings.json.$DAY.$$"
+    cp "$CFG/settings.json" "$bak"
+    if jq -s '.[0] as $u | .[1] as $t | ($u * $t)
+        | .permissions.deny = ((($u.permissions.deny // []) + ($t.permissions.deny // [])) | unique)
+        | .permissions.additionalDirectories = ((($u.permissions.additionalDirectories // []) + ($t.permissions.additionalDirectories // [])) | unique)
+        | .hooks = (reduce ((($u.hooks // {}) | to_entries[]), (($t.hooks // {}) | to_entries[])) as $e ({}; .[$e.key] = ((.[$e.key] // []) + $e.value | unique)))' \
+        "$CFG/settings.json" <(printf '%s' "$tpl") > "$CFG/settings.json.new"; then
+      mv "$CFG/settings.json.new" "$CFG/settings.json"
+      note "Merged the team settings into $CFG/settings.json. Your old file is at $bak"
+    else
+      rm -f "$CFG/settings.json.new"
+      bad "Could not merge settings.json (is it valid JSON?). Nothing changed."
+    fi
+  else
+    printf '%s\n' "$tpl" > "$CFG/settings.json"
+  fi
+}
+
+check() {
+  step "Check"
+  for t in $TOOLS; do have "$t" && ok "$t" || bad "$t is not installed"; done
+  for pair in $CASKS; do
+    app="${pair#*:}"; app="${app//_/ }"
+    [ -d "/Applications/$app.app" ] && ok "$app app" || bad "$app app is not installed"
+  done
+  gh auth status >/dev/null 2>&1 && ok "GitHub login" || bad "GitHub login (run: gh auth login)"
+  jq -e . "$CFG/settings.json" >/dev/null 2>&1 && ok "settings.json" || bad "settings.json is missing or broken"
+  for s in $SKILLS; do [ -f "$CFG/skills/$s/SKILL.md" ] && ok "skill /$s" || bad "skill /$s"; done
+  if have claude; then
+    list="$(claude plugin list --json 2>/dev/null)"
+    for p in $PLUGINS_ON; do
+      printf '%s' "$list" | jq -e --arg p "$p" 'any(.[]; .id == $p and .enabled)' >/dev/null && ok "plugin $p (on)" || bad "plugin $p is not installed or is off"
+    done
+    for p in $PLUGINS_OFF; do
+      printf '%s' "$list" | jq -e --arg p "$p" 'any(.[]; .id == $p)' >/dev/null && ok "plugin $p (installed, off by default)" || bad "plugin $p is not installed"
+    done
+    claude mcp get agentation >/dev/null 2>&1 && ok "MCP agentation" || bad "MCP agentation"
+  fi
+  [ -d "$VAULT/.obsidian" ] && ok "Team Vault is open in Obsidian" || bad "Team Vault: open $VAULT in Obsidian and connect Sync"
+  grep -q "FILL IN" "$CFG/CLAUDE.md" 2>/dev/null && bad "CLAUDE.md: fill in the About me part ($CFG/CLAUDE.md)" || ok "CLAUDE.md"
+  echo
+  [ "$FAIL" = 0 ] && echo "All done. Your setup matches the team." || echo "Fix each MISS line, then run: bash \"$KIT/setup.sh\" --check"
+}
+
+case "$MODE" in
+  full) install_brew; install_cli; install_config; check ;;
+  config) install_config; check ;;
+  check) check ;;
+esac
+exit "$FAIL"

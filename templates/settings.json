@@ -1,0 +1,48 @@
+{
+  "includeCoAuthoredBy": false,
+  "model": "opus",
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)"],
+    "defaultMode": "plan",
+    "additionalDirectories": ["__HOME__/Documents/Team Vault"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "rtk hook claude" }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "(git -C \"__KIT__\" pull -q --ff-only >/dev/null 2>&1 &) ; true", "timeout": 10 }] }
+    ]
+  },
+  "statusLine": { "type": "command", "command": "bash \"__CFG__/statusline.sh\"" },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true,
+    "vercel@claude-plugins-official": true,
+    "supabase@anthropic-plugin-directory": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "firecrawl@claude-plugins-official": true,
+    "impeccable@impeccable": true,
+    "ui-design@designer-skills": true,
+    "interaction-design@designer-skills": true,
+    "visual-critique@designer-skills": true,
+    "ecc@ecc": false,
+    "higgsfield@higgsfield": false,
+    "greptile@claude-plugins-official": false,
+    "linear@claude-plugins-official": false
+  },
+  "extraKnownMarketplaces": {
+    "impeccable": { "source": { "source": "github", "repo": "pbakaus/impeccable" } },
+    "designer-skills": { "source": { "source": "github", "repo": "Owl-Listener/designer-skills" } },
+    "higgsfield": { "source": { "source": "github", "repo": "higgsfield-ai/skills" } },
+    "ecc": { "source": { "source": "git", "url": "https://github.com/affaan-m/ECC.git" } }
+  },
+  "modelSettings": {
+    "claude-opus-5-5": { "effortLevel": "high", "autoCompactWindow": 400000 }
+  },
+  "autoCompactEnabled": true,
+  "agentPushNotifEnabled": true,
+  "theme": "auto"
+}

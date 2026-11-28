@@ -1,0 +1,174 @@
+#!/usr/bin/env python3 -I
+"""claude-to-vault — mirror Claude Code sessions + memory into the Obsidian vault.
+
+Writes <vault>/Claude/Sessions/<date> <title>.md (your prompts, commands, files touched —
+linked to the graphify code notes), copies memory notes to <vault>/Claude/Memory/, and
+builds <vault>/Claude/Claude Index.md. Safe to re-run: it regenerates only Claude/.
+
+Team use: --vault <path> --subdir "Claude/<person>" --only-cwd <project> --no-memory
+writes only that person's subfolder and only sessions started inside <project>.
+"""
+import argparse, json, os, re, glob, shutil, collections
+from datetime import datetime, timezone
+
+HOME = os.path.expanduser("~")
+CFG = os.environ.get("CLAUDE_CONFIG_DIR", os.path.join(HOME, ".claude"))
+VAULT = os.environ.get("GRAPH_VAULT", os.path.join(HOME, "Documents", "Obsidian Vault"))
+OUT = os.path.join(VAULT, "Claude")
+MAX_PROMPT = 600
+
+def clean_title(s):
+    s = re.sub(r'[\\/:*?"<>|#^\[\]]', " ", s).strip()
+    return re.sub(r"\s+", " ", s)[:70] or "Untitled"
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    return "\n".join(b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+def prompt_line(raw):
+    """Turn a user message into one readable line, or None for harness noise."""
+    cmd = re.search(r"<command-name>(.*?)</command-name>", raw)
+    if cmd:
+        args = re.search(r"<command-args>(.*?)</command-args>", raw, re.S)
+        return f"`{cmd.group(1).strip()} {(args.group(1).strip() if args else '')}`".replace(" `", "`")
+    bash = re.search(r"<bash-input>(.*?)</bash-input>", raw, re.S)
+    if bash:
+        return f"`! {bash.group(1).strip()}`"
+    raw = re.sub(r"<(system-reminder|local-command-\w+|bash-std\w+|task-notification)[^>]*>.*?</\1[^>]*>", "", raw, flags=re.S)
+    raw = re.sub(r"<pasted_content[^>]*>(.*?)</pasted_content[^>]*>", r"\1", raw, flags=re.S)
+    raw = raw.strip()
+    if not raw or raw.startswith("[Request interrupted"):
+        return None
+    raw = re.sub(r"\s+", " ", raw)
+    return raw if len(raw) <= MAX_PROMPT else raw[:MAX_PROMPT] + " …"
+
+def graphed_files():
+    """Map absolute source path -> vault link target, for repos set up by graph-on."""
+    links = {}
+    for marker in glob.glob(os.path.join(VAULT, "Projects", "*", "Code Map", ".repo")):
+        repo = open(marker).read().strip()
+        vdir = os.path.dirname(marker)
+        rel_vdir = os.path.relpath(vdir, VAULT)
+        for note in glob.glob(os.path.join(vdir, "*.md")):
+            head = open(note, errors="ignore").read(600)
+            src = re.search(r'^source_file: "(.*)"$', head, re.M)
+            title = re.search(r"^# (.+)$", head, re.M)
+            # file-level notes are titled with the file's own basename
+            if src and title and title.group(1) == os.path.basename(src.group(1)):
+                links[os.path.join(repo, src.group(1))] = os.path.join(rel_vdir, os.path.basename(note)[:-3])
+    return links
+
+NOISE = re.compile(r"/tool-results/|^/private/tmp/|^/tmp/|/scratchpad/")
+
+def parse(path):
+    s = dict(id=os.path.basename(path)[:-6], title=None, ai_title=None, start=None, end=None,
+             cwd=None, prompts=[], files=collections.Counter(), tools=collections.Counter())
+    for line in open(path, errors="ignore"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        t = o.get("type")
+        if t == "custom-title":
+            s["title"] = o.get("customTitle")
+        elif t == "ai-title":
+            s["ai_title"] = o.get("aiTitle")
+        if t not in ("user", "assistant") or o.get("isSidechain"):
+            continue
+        ts = o.get("timestamp")
+        if ts:
+            s["start"] = s["start"] or ts
+            s["end"] = ts
+        s["cwd"] = s["cwd"] or o.get("cwd")
+        content = (o.get("message") or {}).get("content")
+        if t == "user":
+            if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+                continue
+            line_ = prompt_line(text_of(content))
+            if line_ and (not s["prompts"] or s["prompts"][-1] != line_):
+                s["prompts"].append(line_)
+        else:
+            for b in content or []:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    s["tools"][b.get("name", "?")] += 1
+                    fp = (b.get("input") or {}).get("file_path")
+                    if fp and not NOISE.search(fp):
+                        s["files"][fp] += 1
+    return s
+
+def main():
+    global VAULT, OUT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--vault")
+    ap.add_argument("--subdir", default="Claude")
+    ap.add_argument("--only-cwd")
+    ap.add_argument("--no-memory", action="store_true")
+    a = ap.parse_args()
+    if a.vault:
+        VAULT = os.path.expanduser(a.vault)
+        if a.subdir == "Claude":
+            ap.error("--vault needs --subdir Claude/<person>")
+    if not os.path.isdir(VAULT):
+        return
+    OUT = os.path.join(VAULT, a.subdir)
+    v, o = os.path.realpath(VAULT), os.path.realpath(OUT)
+    base = os.path.join(v, "Claude") if a.vault else v
+    if os.path.isabs(a.subdir) or os.path.islink(OUT) or not o.startswith(base + os.sep):
+        raise SystemExit(f"refusing to write {OUT}")
+    only = os.path.realpath(os.path.expanduser(a.only_cwd)) if a.only_cwd else None
+    sessions = [parse(p) for p in glob.glob(os.path.join(CFG, "projects", "*", "*.jsonl"))]
+    sessions = list({s["id"]: s for s in sessions if s["prompts"]}.values())
+    if only:
+        sessions = [s for s in sessions if s["cwd"] and (os.path.realpath(s["cwd"]) + os.sep).startswith(only + os.sep)]
+    sessions.sort(key=lambda s: s["start"] or "")
+    linkable = graphed_files()
+
+    FINAL, OUT = OUT, f"{OUT}.tmp-{os.getpid()}"
+    os.makedirs(os.path.join(OUT, "Sessions"))
+    os.makedirs(os.path.join(OUT, "Memory"))
+
+    # Memory notes keep their [[slug]] links, which resolve because filenames are slugs
+    mem = []
+    for p in [] if a.no_memory else glob.glob(os.path.join(CFG, "projects", "*", "memory", "*.md")):
+        if os.path.basename(p) != "MEMORY.md":
+            shutil.copy(p, os.path.join(OUT, "Memory", os.path.basename(p)))
+            mem.append(os.path.basename(p)[:-3])
+
+    index, used = [], set()
+    for s in sessions:
+        day = (s["start"] or "")[:10] or "undated"
+        name = f"{day} {clean_title(s['title'] or s['ai_title'] or s['prompts'][0])}"
+        while name in used:
+            name += " +"
+        used.add(name)
+        body = [f"# {s['title'] or s['ai_title'] or 'Session'}", ""]
+        body.append(f"- **When:** {(s['start'] or '?')[:16].replace('T', ' ')} → {(s['end'] or '?')[11:16]} UTC")
+        if s["cwd"]:
+            body.append(f"- **Folder:** `{s['cwd'].replace(HOME, '~')}`")
+        if s["tools"]:
+            body.append("- **Tools:** " + ", ".join(f"{k} ×{v}" for k, v in s["tools"].most_common(8)))
+        body.append(f"- **Session:** `{s['id']}`")
+        if s["files"]:
+            body += ["", "## Files touched"]
+            for fp, n in s["files"].most_common(40):
+                base = os.path.basename(fp)
+                link = f"[[{linkable[fp]}|{base}]]" if fp in linkable else f"`{base}`"
+                body.append(f"- {link} — `{fp.replace(HOME, '~')}` ×{n}")
+        body += ["", "## What I asked"]
+        body += [f"{i}. {p}" for i, p in enumerate(s["prompts"], 1)]
+        open(os.path.join(OUT, "Sessions", name + ".md"), "w").write("\n".join(body) + "\n")
+        index.append(f"- [[{name}]] — {len(s['prompts'])} prompts")
+
+    idx = ["# Claude Index", "", f"Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `claude-to-vault`. Don't edit — re-run to refresh.", "",
+           "## Memory"] + [f"- [[{m}]]" for m in sorted(mem)] + ["", f"## Sessions ({len(index)})"] + index[::-1]
+    open(os.path.join(OUT, "Claude Index.md"), "w").write("\n".join(idx) + "\n")
+    old = f"{FINAL}.old-{os.getpid()}"
+    if os.path.isdir(FINAL):
+        os.replace(FINAL, old)
+    os.replace(OUT, FINAL)
+    shutil.rmtree(old, ignore_errors=True)
+    print(f"✓ {len(index)} sessions, {len(mem)} memory notes → {FINAL}")
+
+if __name__ == "__main__":
+    main()
