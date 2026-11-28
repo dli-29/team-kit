@@ -62,7 +62,7 @@ Open Wispr Flow and allow the microphone. Hold Fn and talk to type. Open Raycast
 
 ## 6. Join the Team Vault
 
-1. Open Obsidian. Click "Open folder as vault" and pick `Documents/Team Vault` in your home folder. The setup script made this folder.
+1. Open Obsidian. Click "Open folder as vault" and pick `Team Vault` in your home folder (in the file window, press Cmd+Shift+H to go to your home folder). The setup script made this folder.
 2. Open Settings, then Sync. Log in if it asks.
 3. Next to "Remote vault", click **Choose**. Find "Team Vault" (it shows after Dylan invites you) and click **Connect**. Then start syncing.
 4. Wait until the notes appear. Claude now reads the same notes as the rest of the team.
@@ -93,7 +93,7 @@ Claude clones the team repo, installs it and checks that it builds. Ask the team
 |---|---|---|
 | Code | GitHub repo for the project | Claude pulls before work and pushes after each working feature |
 | Skills and settings | `~/Claude/Team Kit` (GitHub `dli-29/team-kit`) | Claude pulls it each time it starts |
-| Notes, specs, research | `~/Documents/Team Vault` | Obsidian Sync, all the time |
+| Notes, specs, research | `~/Team Vault` | Obsidian Sync, all the time |
 | Claude session logs | `Team Vault/Claude/<you>/` | Written when a Claude session in the project ends |
 | Database and logins | Supabase project | Dylan invites you to the Supabase organization |
 | Live website | Vercel | Each push to GitHub deploys it (when the repo is public) |

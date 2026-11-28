@@ -24,7 +24,7 @@ If `~/Claude/<Name>/` already exists, stop and ask.
    - `npm install`
    - `npm run build` must pass.
    - Commit and push: `git add -A && git commit -qm "Start <Name> from hackathon starter" && git push -q`
-4. Make the team note `~/Documents/Team Vault/Projects/<Name>/<Name>.md` with: event name, dates, team members, rules link and judging criteria. Ask for any that are unknown, in one AskUserQuestion round.
+4. Make the team note `~/Team Vault/Projects/<Name>/<Name>.md` with: event name, dates, team members, rules link and judging criteria. Ask for any that are unknown, in one AskUserQuestion round.
 5. Print the invite commands for the teammates' GitHub usernames:
    `gh api -X PUT repos/<owner>/<repo>/collaborators/<username> -f permission=push`
 
@@ -43,4 +43,4 @@ Event checklist (show it short):
 - Last 8 hours: demo polish, one wow feature, test inputs ready.
 - Submit before the deadline.
 
-Full playbook: `~/Documents/Team Vault/Notes/Hackathon playbook.md`.
+Full playbook: `~/Team Vault/Notes/Hackathon playbook.md`.

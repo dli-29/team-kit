@@ -3,7 +3,7 @@ set -u
 
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-VAULT="$HOME/Documents/Team Vault"
+VAULT="$HOME/Team Vault"
 DAY="$(date +%Y-%m-%d)"
 MODE=full
 case "${1:-}" in

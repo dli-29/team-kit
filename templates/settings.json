@@ -4,7 +4,7 @@
   "permissions": {
     "deny": ["Read(./.env)", "Read(./.env.*)"],
     "defaultMode": "plan",
-    "additionalDirectories": ["__HOME__/Documents/Team Vault"]
+    "additionalDirectories": ["__HOME__/Team Vault"]
   },
   "hooks": {
     "PreToolUse": [
