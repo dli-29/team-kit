@@ -8,6 +8,7 @@ builds <vault>/Claude/Claude Index.md. Safe to re-run: it regenerates only Claud
 Team use: --vault <path> --subdir "Claude/<person>" --only-cwd <project> --no-memory
 writes only that person's subfolder and only sessions started inside <project>.
 """
+import tempfile
 import argparse, json, os, re, glob, shutil, collections
 from datetime import datetime, timezone
 
@@ -97,6 +98,25 @@ def parse(path):
                         s["files"][fp] += 1
     return s
 
+def sync_tree(src, dst):
+    new = set()
+    for root, _, files in os.walk(src):
+        for fn in files:
+            rel = os.path.relpath(os.path.join(root, fn), src)
+            new.add(rel)
+            target = os.path.join(dst, rel)
+            data = open(os.path.join(src, rel), "rb").read()
+            if os.path.isfile(target) and open(target, "rb").read() == data:
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            open(target, "wb").write(data)
+    for root, dirs, files in os.walk(dst, topdown=False):
+        for fn in files:
+            if os.path.relpath(os.path.join(root, fn), dst) not in new:
+                os.remove(os.path.join(root, fn))
+        if root != dst and not os.listdir(root):
+            os.rmdir(root)
+
 def main():
     global VAULT, OUT
     ap = argparse.ArgumentParser()
@@ -124,7 +144,7 @@ def main():
     sessions.sort(key=lambda s: s["start"] or "")
     linkable = graphed_files()
 
-    FINAL, OUT = OUT, f"{OUT}.tmp-{os.getpid()}"
+    FINAL, OUT = OUT, tempfile.mkdtemp(prefix="claude-to-vault-")
     os.makedirs(os.path.join(OUT, "Sessions"))
     os.makedirs(os.path.join(OUT, "Memory"))
 
@@ -163,11 +183,8 @@ def main():
     idx = ["# Claude Index", "", f"Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `claude-to-vault`. Don't edit — re-run to refresh.", "",
            "## Memory"] + [f"- [[{m}]]" for m in sorted(mem)] + ["", f"## Sessions ({len(index)})"] + index[::-1]
     open(os.path.join(OUT, "Claude Index.md"), "w").write("\n".join(idx) + "\n")
-    old = f"{FINAL}.old-{os.getpid()}"
-    if os.path.isdir(FINAL):
-        os.replace(FINAL, old)
-    os.replace(OUT, FINAL)
-    shutil.rmtree(old, ignore_errors=True)
+    sync_tree(OUT, FINAL)
+    shutil.rmtree(OUT, ignore_errors=True)
     print(f"✓ {len(index)} sessions, {len(mem)} memory notes → {FINAL}")
 
 if __name__ == "__main__":
