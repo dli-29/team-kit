@@ -64,7 +64,7 @@ Open Wispr Flow and allow the microphone. Hold Fn and talk to type. Open Raycast
 
 1. Open Obsidian. Click "Open folder as vault" and pick `Documents/Team Vault` in your home folder. The setup script made this folder.
 2. Open Settings, then Sync. Log in if it asks.
-3. Next to "Remote vault", click Choose. Pick "Team Vault" and click Connect.
+3. Next to "Remote vault", click **Choose**. Find "Team Vault" (it shows after Dylan invites you) and click **Connect**. Then start syncing.
 4. Wait until the notes appear. Claude now reads the same notes as the rest of the team.
 
 ## 7. Check your setup
