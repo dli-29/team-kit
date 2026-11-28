@@ -16,7 +16,8 @@ esac
 
 FORMULAS="git gh node uv jq rtk supabase/tap/supabase"
 NPM_PKGS="vercel:vercel typescript:tsc typescript-language-server:typescript-language-server"
-CASKS="cmux:cmux obsidian:Obsidian raycast:Raycast claude:Claude wispr-flow:Wispr_Flow"
+CASKS="cmux:cmux obsidian:Obsidian raycast:Raycast claude:Claude"
+QUILL_DMG="https://github.com/dli-29/quill/releases/latest/download/Quill.dmg"
 MARKETS="anthropics/claude-plugins-official pbakaus/impeccable Owl-Listener/designer-skills higgsfield-ai/skills https://github.com/affaan-m/ECC.git"
 PLUGINS_ON="superpowers@claude-plugins-official frontend-design@claude-plugins-official context7@claude-plugins-official playwright@claude-plugins-official vercel@claude-plugins-official supabase@anthropic-plugin-directory typescript-lsp@claude-plugins-official firecrawl@claude-plugins-official impeccable@impeccable ui-design@designer-skills interaction-design@designer-skills visual-critique@designer-skills"
 PLUGINS_OFF="ecc@ecc higgsfield@higgsfield greptile@claude-plugins-official linear@claude-plugins-official"
@@ -52,6 +53,18 @@ install_brew() {
   for pair in $NPM_PKGS; do
     have "${pair#*:}" || npm install -g "${pair%%:*}"
   done
+}
+
+install_quill() {
+  step "Quill"
+  [ -d /Applications/Quill.app ] && return
+  local dmg mnt
+  dmg="$(mktemp -d)/Quill.dmg"
+  curl -fsSL -o "$dmg" "$QUILL_DMG" || { note "Quill download failed. Get it from https://github.com/dli-29/quill/releases"; return; }
+  mnt="$(hdiutil attach -nobrowse -noautoopen "$dmg" 2>/dev/null | awk -F'\t' '/\/Volumes\//{print $NF}')"
+  ditto "$mnt/Quill.app" /Applications/Quill.app
+  hdiutil detach -quiet "$mnt"
+  xattr -dr com.apple.quarantine /Applications/Quill.app
 }
 
 install_cli() {
@@ -137,6 +150,7 @@ check() {
     app="${pair#*:}"; app="${app//_/ }"
     [ -d "/Applications/$app.app" ] && ok "$app app" || bad "$app app is not installed"
   done
+  [ -d /Applications/Quill.app ] && ok "Quill app" || bad "Quill app is not installed (run: bash \"$KIT/setup.sh\")"
   gh auth status >/dev/null 2>&1 && ok "GitHub login" || bad "GitHub login (run: gh auth login)"
   jq -e . "$CFG/settings.json" >/dev/null 2>&1 && ok "settings.json" || bad "settings.json is missing or broken"
   for s in $SKILLS; do [ -f "$CFG/skills/$s/SKILL.md" ] && ok "skill /$s" || bad "skill /$s"; done
@@ -163,7 +177,7 @@ check() {
 }
 
 case "$MODE" in
-  full) install_brew; install_cli; install_config; [ "$(auth_status)" = none ] && set_key; check ;;
+  full) install_brew; install_quill; install_cli; install_config; [ "$(auth_status)" = none ] && set_key; check ;;
   config) install_config; check ;;
   check) check ;;
   key) set_key ;;

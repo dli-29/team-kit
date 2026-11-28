@@ -36,7 +36,7 @@ gh repo clone dli-29/team-kit ~/Claude/"Team Kit"
 bash ~/Claude/"Team Kit"/setup.sh
 ```
 
-The script installs the tools (git, Node, Claude Code, RTK, Graphify, the Supabase and Vercel CLIs), the apps (cmux, Obsidian, Raycast, Claude Desktop, Wispr Flow), our plugins, our skills and our settings. It skips anything you already have, so it is safe to run again. It takes 10 to 20 minutes.
+The script installs the tools (git, Node, Claude Code, RTK, Graphify, the Supabase and Vercel CLIs), the apps (cmux, Obsidian, Raycast, Claude Desktop, Quill), our plugins, our skills and our settings. It skips anything you already have, so it is safe to run again. It takes 10 to 20 minutes.
 
 Near the end it asks for your API key. Paste it, press Return, and paste it again. The key goes into your Mac Keychain, so it is never in a file.
 
@@ -58,7 +58,9 @@ Claude uses your API key, so you do not log in. If it asks setup questions (them
 
 Optional: Claude Desktop needs a free account at claude.ai. Connectors (Gmail, Google Drive, Canva) work there. Claude Code does not get connectors when it uses an API key.
 
-Open Wispr Flow and allow the microphone. Hold Fn and talk to type. Open Raycast once and follow its short setup.
+Open Quill, our free dictation app. Paste your Claude API key (the same key Claude Code uses). Allow Microphone and Accessibility when your Mac asks. Quill then downloads its speech model once (about 600 MB, a few minutes). After that, hold Fn in any app, talk, and let go to type. If Fn opens the emoji picker, go to System Settings > Keyboard and set "Press 🌐 key to" to Do Nothing.
+
+Open Raycast once and follow its short setup.
 
 ## 6. Join the Team Vault
 
