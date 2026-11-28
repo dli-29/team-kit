@@ -10,7 +10,8 @@ case "${1:-}" in
   "") ;;
   --check) MODE=check ;;
   --config-only) MODE=config ;;
-  *) echo "Usage: bash setup.sh [--check | --config-only]"; exit 2 ;;
+  --api-key) MODE=key ;;
+  *) echo "Usage: bash setup.sh [--check | --config-only | --api-key]"; exit 2 ;;
 esac
 
 FORMULAS="git gh node uv jq rtk supabase/tap/supabase"
@@ -20,6 +21,8 @@ MARKETS="anthropics/claude-plugins-official pbakaus/impeccable Owl-Listener/desi
 PLUGINS_ON="superpowers@claude-plugins-official frontend-design@claude-plugins-official context7@claude-plugins-official playwright@claude-plugins-official vercel@claude-plugins-official supabase@anthropic-plugin-directory typescript-lsp@claude-plugins-official firecrawl@claude-plugins-official impeccable@impeccable ui-design@designer-skills interaction-design@designer-skills visual-critique@designer-skills"
 PLUGINS_OFF="ecc@ecc higgsfield@higgsfield greptile@claude-plugins-official linear@claude-plugins-official"
 SKILLS="interview long-running-agent new-hackathon motion-design"
+KEY_ITEM="claude-code-team-key"
+KEY_CMD="security find-generic-password -a \"\$USER\" -s $KEY_ITEM -w"
 TOOLS="git gh node uv jq rtk supabase vercel typescript-language-server claude graphify claude-to-vault"
 
 FAIL=0
@@ -114,6 +117,19 @@ install_config() {
   fi
 }
 
+set_key() {
+  step "Claude API key"
+  echo "Paste the API key from Dylan's private message, press Return, then paste it again."
+  echo "Nothing shows while you paste."
+  security add-generic-password -U -a "$USER" -s "$KEY_ITEM" -w || { bad "The key was not saved. Run: bash \"$KIT/setup.sh\" --api-key"; return; }
+  mkdir -p "$CFG"
+  [ -f "$CFG/settings.json" ] || echo '{}' > "$CFG/settings.json"
+  jq --arg c "$KEY_CMD" '.apiKeyHelper = $c' "$CFG/settings.json" > "$CFG/settings.json.new" \
+    && mv "$CFG/settings.json.new" "$CFG/settings.json" && ok "Key saved in your Mac Keychain. Claude Code reads it from there."
+}
+
+auth_status() { claude auth status 2>/dev/null | jq -r 'if .loggedIn then .authMethod else "none" end' 2>/dev/null; }
+
 check() {
   step "Check"
   for t in $TOOLS; do have "$t" && ok "$t" || bad "$t is not installed"; done
@@ -133,6 +149,12 @@ check() {
       printf '%s' "$list" | jq -e --arg p "$p" 'any(.[]; .id == $p)' >/dev/null && ok "plugin $p (installed, off by default)" || bad "plugin $p is not installed"
     done
     claude mcp get agentation >/dev/null 2>&1 && ok "MCP agentation" || bad "MCP agentation"
+    a="$(auth_status)"
+    if [ "$a" = api_key_helper ]; then
+      security find-generic-password -a "$USER" -s "$KEY_ITEM" >/dev/null 2>&1 && ok "Claude login (team API key)" || bad "Claude API key is missing (run: bash \"$KIT/setup.sh\" --api-key)"
+    elif [ -n "$a" ] && [ "$a" != none ]; then ok "Claude login ($a)"
+    else bad "Claude login (run: bash \"$KIT/setup.sh\" --api-key)"
+    fi
   fi
   [ -d "$VAULT/.obsidian" ] && ok "Team Vault is open in Obsidian" || bad "Team Vault: open $VAULT in Obsidian and connect Sync"
   grep -q "FILL IN" "$CFG/CLAUDE.md" 2>/dev/null && bad "CLAUDE.md: fill in the About me part ($CFG/CLAUDE.md)" || ok "CLAUDE.md"
@@ -141,8 +163,9 @@ check() {
 }
 
 case "$MODE" in
-  full) install_brew; install_cli; install_config; check ;;
+  full) install_brew; install_cli; install_config; [ "$(auth_status)" = none ] && set_key; check ;;
   config) install_config; check ;;
   check) check ;;
+  key) set_key ;;
 esac
 exit "$FAIL"

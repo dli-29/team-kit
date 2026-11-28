@@ -4,7 +4,7 @@ This guide puts your Mac on the same Claude Code setup as the rest of the team. 
 
 ## Before you start
 
-- Buy a Claude Pro or Max plan at claude.ai. Claude Code does not run on the free plan.
+- You do not need a Claude plan. Dylan sends you a Claude API key in a private message. The key bills Dylan for each use. Never share it, and never put it in code, in the vault or in a chat with Claude.
 - Make a free GitHub account at github.com and send Dylan your username.
 - Make an Obsidian account at obsidian.md, buy Obsidian Sync ($4 USD a month, billed yearly), and send Dylan the email for that account.
 - Wait for Dylan's GitHub and Obsidian invites. Accept the GitHub ones at github.com/notifications.
@@ -38,6 +38,8 @@ bash ~/Claude/"Team Kit"/setup.sh
 
 The script installs the tools (git, Node, Claude Code, RTK, Graphify, the Supabase and Vercel CLIs), the apps (cmux, Obsidian, Raycast, Claude Desktop, Wispr Flow), our plugins, our skills and our settings. It skips anything you already have, so it is safe to run again. It takes 10 to 20 minutes.
 
+Near the end it asks for your API key. Paste it, press Return, and paste it again. The key goes into your Mac Keychain, so it is never in a file.
+
 At the end it prints a check list. Some lines say MISS until you finish steps 4 to 6.
 
 ## 4. Start Claude Code
@@ -48,13 +50,13 @@ Open cmux. Paste:
 cd ~/Claude && claude
 ```
 
-A browser opens. Log in with your Claude account. Then type this to Claude, with your own details:
+Claude uses your API key, so you do not log in. If it asks setup questions (theme, trust this folder), pick the first option. Then type this to Claude, with your own details:
 
 > Fill in the "About me" part of my CLAUDE.md. I am <name>, in grade <grade> at <school>. I am good at <skills>.
 
 ## 5. Connect your apps
 
-On claude.ai, open Settings, then Connectors. Log in to Gmail, Google Drive, Google Calendar, Google Docs and Canva. They work in Claude Desktop and in Claude Code.
+Optional: Claude Desktop needs a free account at claude.ai. Connectors (Gmail, Google Drive, Canva) work there. Claude Code does not get connectors when it uses an API key.
 
 Open Wispr Flow and allow the microphone. Hold Fn and talk to type. Open Raycast once and follow its short setup.
 
@@ -72,6 +74,8 @@ bash ~/Claude/"Team Kit"/setup.sh --check
 ```
 
 Every line must say OK. If a line says MISS, it also says what to do. Fix it and run the check again.
+
+If Claude says your key is wrong or stopped working, ask Dylan for a new key and run `bash ~/Claude/"Team Kit"/setup.sh --api-key`.
 
 ## 8. Join the project
 
@@ -95,4 +99,4 @@ Claude clones the team repo, installs it and checks that it builds. Ask the team
 | Live website | Vercel | Each push to GitHub deploys it (when the repo is public) |
 | Keys and passwords | `.env.local` on your Mac | Private message only |
 
-The session logs hold your prompts to Claude. Cosmo Hacks asks us to explain how we used AI, and these logs are the record.
+The session logs hold your prompts to Claude. Many hackathons ask teams to explain how they used AI, and these logs are the record.
