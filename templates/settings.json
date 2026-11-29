@@ -12,6 +12,20 @@
     ],
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "(git -C \"__KIT__\" pull -q --ff-only >/dev/null 2>&1 &) ; true", "timeout": 10 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "\"__KIT__/alerts/cc-state.sh\" busy", "timeout": 10 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "\"__KIT__/alerts/phone-alert.sh\" stop", "timeout": 10 }] },
+      { "hooks": [{ "type": "command", "command": "\"__KIT__/alerts/cc-state.sh\" idle", "timeout": 10 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "\"__KIT__/alerts/cc-state.sh\" idle", "timeout": 10 }] }
+    ],
+    "Notification": [
+      { "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "\"__KIT__/alerts/phone-alert.sh\" notify", "timeout": 10 }] },
+      { "matcher": "idle_prompt", "hooks": [{ "type": "command", "command": "\"__KIT__/alerts/cc-state.sh\" idle", "timeout": 10 }] }
     ]
   },
   "statusLine": { "type": "command", "command": "bash \"__CFG__/statusline.sh\"" },

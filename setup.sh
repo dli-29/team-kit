@@ -11,7 +11,8 @@ case "${1:-}" in
   --check) MODE=check ;;
   --config-only) MODE=config ;;
   --api-key) MODE=key ;;
-  *) echo "Usage: bash setup.sh [--check | --config-only | --api-key]"; exit 2 ;;
+  --alerts) MODE=alerts ;;
+  *) echo "Usage: bash setup.sh [--check | --config-only | --api-key | --alerts]"; exit 2 ;;
 esac
 
 FORMULAS="git gh node uv jq rtk supabase/tap/supabase"
@@ -25,6 +26,8 @@ SKILLS="interview long-running-agent new-hackathon motion-design"
 KEY_ITEM="claude-code-team-key"
 KEY_CMD="security find-generic-password -a \"\$USER\" -s $KEY_ITEM -w"
 TOOLS="git gh node uv jq rtk supabase vercel typescript-language-server claude graphify claude-to-vault"
+ALERTS="$HOME/.claude-alerts"
+AGENT="com.teamkit.claude-alerts"
 
 FAIL=0
 ok() { printf '\033[32m  OK  \033[0m %s\n' "$1"; }
@@ -130,6 +133,35 @@ install_config() {
   fi
 }
 
+install_alerts() {
+  step "Phone alerts"
+  mkdir -p "$ALERTS/busy" "$HOME/Library/LaunchAgents"
+  [ -s "$ALERTS/topic" ] || echo "cc-$(openssl rand -hex 12)" > "$ALERTS/topic"
+  chmod 600 "$ALERTS/topic"
+  local plist="$HOME/Library/LaunchAgents/$AGENT.plist"
+  cat > "$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$AGENT</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>$KIT/alerts/claude-nag.sh</string></array>
+<key>StartInterval</key><integer>120</integer>
+<key>RunAtLoad</key><true/>
+<key>StandardErrorPath</key><string>$ALERTS/error.log</string>
+</dict></plist>
+EOF
+  launchctl bootout "gui/$(id -u)/$AGENT" >/dev/null 2>&1
+  launchctl bootstrap "gui/$(id -u)" "$plist" || bad "The phone alert job did not start. Run: bash \"$KIT/setup.sh\" --alerts"
+  note "Your phone alert topic: $(cat "$ALERTS/topic")"
+  note "On your iPhone: install ntfy, tap +, paste the topic, tap Subscribe. Keep the topic private."
+}
+
+alerts_test() {
+  curl -s -m 10 -o /dev/null -H "Title: Claude Code" -H "Tags: warning" \
+    -d "Phone alerts work. You get alerts only when your Mac lid is closed." "https://ntfy.sh/$(cat "$ALERTS/topic")" \
+    && ok "Test alert sent. Check your phone." || bad "Test alert failed. Check your internet connection."
+}
+
 set_key() {
   step "Claude API key"
   echo "Paste the API key from Dylan's private message, press Return, then paste it again."
@@ -172,13 +204,20 @@ check() {
   fi
   [ -d "$VAULT/.obsidian" ] && ok "Team Vault is open in Obsidian" || bad "Team Vault: open $VAULT in Obsidian and connect Sync"
   grep -q "FILL IN" "$CFG/CLAUDE.md" 2>/dev/null && bad "CLAUDE.md: fill in the About me part ($CFG/CLAUDE.md)" || ok "CLAUDE.md"
+  if [ -s "$ALERTS/topic" ] && launchctl print "gui/$(id -u)/$AGENT" >/dev/null 2>&1 \
+      && jq -e '.hooks.Stop | tostring | contains("alerts/phone-alert.sh")' "$CFG/settings.json" >/dev/null 2>&1; then
+    ok "Phone alerts (topic: $(cat "$ALERTS/topic"))"
+  else
+    bad "Phone alerts (run: bash \"$KIT/setup.sh\" --config-only)"
+  fi
   echo
   [ "$FAIL" = 0 ] && echo "All done. Your setup matches the team." || echo "Fix each MISS line, then run: bash \"$KIT/setup.sh\" --check"
 }
 
 case "$MODE" in
-  full) install_brew; install_quill; install_cli; install_config; [ "$(auth_status)" = none ] && set_key; check ;;
-  config) install_config; check ;;
+  full) install_brew; install_quill; install_cli; install_config; install_alerts; [ "$(auth_status)" = none ] && set_key; check ;;
+  config) install_config; install_alerts; check ;;
+  alerts) install_alerts; alerts_test ;;
   check) check ;;
   key) set_key ;;
 esac

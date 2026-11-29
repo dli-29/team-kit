@@ -36,7 +36,7 @@ gh repo clone dli-29/team-kit ~/Claude/"Team Kit"
 bash ~/Claude/"Team Kit"/setup.sh
 ```
 
-The script installs the tools (git, Node, Claude Code, RTK, Graphify, the Supabase and Vercel CLIs), the apps (cmux, Obsidian, Raycast, Claude Desktop, Quill), our plugins, our skills and our settings. It skips anything you already have, so it is safe to run again. It takes 10 to 20 minutes.
+The script installs the tools (git, Node, Claude Code, RTK, Graphify, the Supabase and Vercel CLIs), the apps (cmux, Obsidian, Raycast, Claude Desktop, Quill), our plugins, our skills, our settings and the phone alerts. It skips anything you already have, so it is safe to run again. It takes 10 to 20 minutes.
 
 Near the end it asks for your API key. Paste it, press Return, and paste it again. The key goes into your Mac Keychain, so it is never in a file.
 
@@ -69,7 +69,32 @@ Open Raycast once and follow its short setup.
 3. Next to "Remote vault", click **Choose**. Find "Team Vault" (it shows after Dylan invites you) and click **Connect**. Then start syncing.
 4. Wait until the notes appear. Claude now reads the same notes as the rest of the team.
 
-## 7. Check your setup
+## 7. Get alerts on your phone
+
+When your Mac lid is closed, your iPhone tells you when Claude finishes or needs you. The setup script made a secret topic for you, so your alerts go only to your phone.
+
+1. Install **ntfy** from the App Store. Allow notifications when it asks.
+2. Show your topic:
+   ```bash
+   cat ~/.claude-alerts/topic
+   ```
+3. In ntfy, tap **+**, paste the topic, keep the server `ntfy.sh`, and tap **Subscribe**.
+4. Send a test alert:
+   ```bash
+   bash ~/Claude/"Team Kit"/setup.sh --alerts
+   ```
+
+| What happens | Lid open | Lid closed |
+|---|---|---|
+| Claude finishes | No alert | Alert with the start of Claude's last message |
+| Claude asks permission | No alert | Alert |
+| No Claude session is working | No alert | Up to 5 alerts, 2 minutes apart |
+
+To stop the repeat alerts, press and hold one and tap **Stop alerts**. They start again after you open and close the lid. Keep your topic private, because anyone who has it can read your alerts. A Mac without a lid (iMac, Mac mini) does not send alerts.
+
+Replying to Claude from your phone needs a Claude plan (Remote Control). Our API keys do not support it.
+
+## 8. Check your setup
 
 ```bash
 bash ~/Claude/"Team Kit"/setup.sh --check
@@ -79,7 +104,7 @@ Every line must say OK. If a line says MISS, it also says what to do. Fix it and
 
 If Claude says your key is wrong or stopped working, ask Dylan for a new key and run `bash ~/Claude/"Team Kit"/setup.sh --api-key`.
 
-## 8. Join the project
+## 9. Join the project
 
 When the project repo exists, open cmux and run `cd ~/Claude && claude`. Then type:
 
