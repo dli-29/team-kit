@@ -34,7 +34,7 @@ If `~/Claude/<Name>/` already exists, stop and ask.
 3. Ask the teammate who made the Supabase project for the values of `.env.local`. They send them in a private message. They never go on GitHub or in the vault.
 
 ## At the end
-Tell the user to open a new cmux tab and paste: `cd ~/Claude/<Name> && claude`. In "new" mode the next step is `/interview` there.
+Tell the user to open a new terminal tab (cmux on a Mac, Git Bash in Windows Terminal on Windows) and paste: `cd ~/Claude/<Name> && claude`. In "new" mode the next step is `/interview` there.
 
 Event checklist (show it short):
 - Read the judging criteria and sponsor prizes.

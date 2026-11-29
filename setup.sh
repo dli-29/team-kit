@@ -14,6 +14,10 @@ case "${1:-}" in
   --alerts) MODE=alerts ;;
   *) echo "Usage: bash setup.sh [--check | --config-only | --api-key | --alerts]"; exit 2 ;;
 esac
+WIN=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1 ;; esac
+jq() { command jq -b "$@"; }
+P() { if [ "$WIN" = 1 ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
 FORMULAS="git gh node uv jq rtk supabase/tap/supabase"
 NPM_PKGS="vercel:vercel typescript:tsc typescript-language-server:typescript-language-server"
@@ -28,6 +32,14 @@ KEY_CMD="security find-generic-password -a \"\$USER\" -s $KEY_ITEM -w"
 TOOLS="git gh node uv jq rtk supabase vercel typescript-language-server claude graphify claude-to-vault"
 ALERTS="$HOME/.claude-alerts"
 AGENT="com.teamkit.claude-alerts"
+WINGET="Git.Git GitHub.cli OpenJS.NodeJS.LTS astral-sh.uv jqlang.jq Python.Python.3.13 Obsidian.Obsidian Anthropic.Claude"
+WIN_APPS="Obsidian.Obsidian:Obsidian Anthropic.Claude:Claude"
+RTK_ZIP="https://github.com/rtk-ai/rtk/releases/latest/download/rtk-oss-x86_64-pc-windows-msvc.zip"
+KEY_FILE="$HOME/.claude-team-key"
+if [ "$WIN" = 1 ]; then
+  KEY_CMD="powershell -NoProfile -Command \"[Net.NetworkCredential]::new('', (Get-Content -LiteralPath '$(P "$KEY_FILE")' | ConvertTo-SecureString)).Password\""
+  TOOLS="${TOOLS/supabase /}"
+fi
 
 FAIL=0
 ok() { printf '\033[32m  OK  \033[0m %s\n' "$1"; }
@@ -58,6 +70,34 @@ install_brew() {
   done
 }
 
+refresh_path() {
+  local p
+  p="$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')" | tr -d '\r')"
+  export PATH="$HOME/.local/bin:$PATH:$(cygpath -p "$p")"
+}
+
+install_win() {
+  step "Windows apps and tools"
+  for id in $WINGET; do
+    winget list --id "$id" -e >/dev/null 2>&1 \
+      || winget install --id "$id" -e --silent --accept-source-agreements --accept-package-agreements \
+      || note "winget could not install $id. Install it by hand, then run this script again."
+  done
+  refresh_path
+  mkdir -p "$HOME/.local/bin"
+  grep -q '.local/bin' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
+  if ! have rtk; then
+    local z; z="$(mktemp -d)"
+    curl -fsSL -o "$z/rtk.zip" "$RTK_ZIP" \
+      && powershell -NoProfile -Command "Expand-Archive -Force '$(P "$z/rtk.zip")' '$(P "$z")'" \
+      && find "$z" -name rtk.exe -exec cp {} "$HOME/.local/bin/" \; \
+      || note "RTK download failed. Get it from https://github.com/rtk-ai/rtk/releases"
+  fi
+  for pair in $NPM_PKGS; do
+    have "${pair#*:}" || npm install -g "${pair%%:*}"
+  done
+}
+
 install_quill() {
   step "Quill"
   [ -d /Applications/Quill.app ] && return
@@ -72,7 +112,10 @@ install_quill() {
 
 install_cli() {
   step "Claude Code, Graphify, RTK"
-  have claude || curl -fsSL https://claude.ai/install.sh | bash
+  if ! have claude; then
+    if [ "$WIN" = 1 ]; then powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
+    else curl -fsSL https://claude.ai/install.sh | bash; fi
+  fi
   have graphify || { uv tool install graphifyy && graphify install; }
   [ -f "$CFG/RTK.md" ] || rtk init -g --auto-patch
   gh auth status >/dev/null 2>&1 || gh auth login --web --git-protocol https
@@ -88,11 +131,21 @@ install_config() {
       mkdir -p "$CFG/backups/skills-$DAY"
       mv "$t" "$CFG/backups/skills-$DAY/"
     fi
-    ln -sfn "$KIT/skills/$s" "$t"
+    if [ "$WIN" = 1 ]; then
+      [ -L "$t" ] && rm -f "$t"
+      [ -e "$t" ] || cmd //c mklink /J "$(cygpath -w "$t")" "$(cygpath -w "$KIT/skills/$s")" >/dev/null
+    else
+      ln -sfn "$KIT/skills/$s" "$t"
+    fi
   done
 
   cp "$KIT/templates/statusline.sh" "$CFG/statusline.sh"
-  install -m 755 "$KIT/bin/claude-to-vault" "$HOME/.local/bin/claude-to-vault"
+  if [ "$WIN" = 1 ]; then
+    printf '#!/bin/sh\nexec python -X utf8 -I "%s" "$@"\n' "$KIT/bin/claude-to-vault" > "$HOME/.local/bin/claude-to-vault"
+    chmod 755 "$HOME/.local/bin/claude-to-vault"
+  else
+    install -m 755 "$KIT/bin/claude-to-vault" "$HOME/.local/bin/claude-to-vault"
+  fi
   if ! grep -q "^# About me" "$CFG/CLAUDE.md" 2>/dev/null; then
     { cat "$KIT/templates/CLAUDE.md"; [ -f "$CFG/CLAUDE.md" ] && { echo; cat "$CFG/CLAUDE.md"; }; } > "$CFG/CLAUDE.md.new"
     mv "$CFG/CLAUDE.md.new" "$CFG/CLAUDE.md"
@@ -111,8 +164,12 @@ install_config() {
     note "Claude Code is missing, so plugins were skipped. Run this script again after you install it."
   fi
 
-  tpl="$(jq --arg h "$HOME" --arg c "$CFG" --arg k "$KIT" \
-    'walk(if type == "string" then gsub("__HOME__"; $h) | gsub("__CFG__"; $c) | gsub("__KIT__"; $k) else . end)' \
+  tpl="$(jq --arg h "$(P "$HOME")" --arg c "$(P "$CFG")" --arg k "$(P "$KIT")" --argjson win "$WIN" --arg u "${USER:-${USERNAME:-}}" \
+    'walk(if type == "string" then gsub("__HOME__"; $h) | gsub("__CFG__"; $c) | gsub("__KIT__"; $k) else . end)
+     | if $win == 1 then
+         .hooks |= (with_entries(.value |= map(select(tostring | contains("/alerts/") | not))) | with_entries(select(.value | length > 0)))
+         | .env.USER = $u
+       else . end' \
     "$KIT/templates/settings.json")"
   if [ -f "$CFG/settings.json" ]; then
     bak="$CFG/backups/settings.json.$DAY.$$"
@@ -164,25 +221,40 @@ alerts_test() {
 
 set_key() {
   step "Claude API key"
+  if [ "$WIN" = 1 ]; then
+    local k
+    read -rsp "Paste the API key from Dylan's private message, then press Enter (nothing shows): " k; echo
+    [ -n "$k" ] && printf '%s' "$k" | powershell -NoProfile -Command "\$input | ConvertTo-SecureString -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -LiteralPath '$(P "$KEY_FILE")'" \
+      || { unset k; bad "The key was not saved. Run: bash \"$KIT/setup.sh\" --api-key"; return; }
+    unset k
+  else
   echo "Paste the API key from Dylan's private message, press Return, then paste it again."
   echo "Nothing shows while you paste."
   security add-generic-password -U -a "$USER" -s "$KEY_ITEM" -w || { bad "The key was not saved. Run: bash \"$KIT/setup.sh\" --api-key"; return; }
+  fi
   mkdir -p "$CFG"
   [ -f "$CFG/settings.json" ] || echo '{}' > "$CFG/settings.json"
   jq --arg c "$KEY_CMD" '.apiKeyHelper = $c' "$CFG/settings.json" > "$CFG/settings.json.new" \
-    && mv "$CFG/settings.json.new" "$CFG/settings.json" && ok "Key saved in your Mac Keychain. Claude Code reads it from there."
+    && mv "$CFG/settings.json.new" "$CFG/settings.json" && ok "Key saved and encrypted for your account. Claude Code reads it from there."
 }
 
 auth_status() { claude auth status 2>/dev/null | jq -r 'if .loggedIn then .authMethod else "none" end' 2>/dev/null; }
 
 check() {
   step "Check"
+  [ "$WIN" = 1 ] && refresh_path
   for t in $TOOLS; do have "$t" && ok "$t" || bad "$t is not installed"; done
-  for pair in $CASKS; do
-    app="${pair#*:}"; app="${app//_/ }"
-    [ -d "/Applications/$app.app" ] && ok "$app app" || bad "$app app is not installed"
-  done
-  [ -d /Applications/Quill.app ] && ok "Quill app" || bad "Quill app is not installed (run: bash \"$KIT/setup.sh\")"
+  if [ "$WIN" = 1 ]; then
+    for pair in $WIN_APPS; do
+      winget list --id "${pair%%:*}" -e >/dev/null 2>&1 && ok "${pair#*:} app" || bad "${pair#*:} app is not installed (run: bash \"$KIT/setup.sh\")"
+    done
+  else
+    for pair in $CASKS; do
+      app="${pair#*:}"; app="${app//_/ }"
+      [ -d "/Applications/$app.app" ] && ok "$app app" || bad "$app app is not installed"
+    done
+    [ -d /Applications/Quill.app ] && ok "Quill app" || bad "Quill app is not installed (run: bash \"$KIT/setup.sh\")"
+  fi
   gh auth status >/dev/null 2>&1 && ok "GitHub login" || bad "GitHub login (run: gh auth login)"
   jq -e . "$CFG/settings.json" >/dev/null 2>&1 && ok "settings.json" || bad "settings.json is missing or broken"
   for s in $SKILLS; do [ -f "$CFG/skills/$s/SKILL.md" ] && ok "skill /$s" || bad "skill /$s"; done
@@ -197,14 +269,16 @@ check() {
     claude mcp get agentation >/dev/null 2>&1 && ok "MCP agentation" || bad "MCP agentation"
     a="$(auth_status)"
     if [ "$a" = api_key_helper ]; then
-      security find-generic-password -a "$USER" -s "$KEY_ITEM" >/dev/null 2>&1 && ok "Claude login (team API key)" || bad "Claude API key is missing (run: bash \"$KIT/setup.sh\" --api-key)"
+      { if [ "$WIN" = 1 ]; then [ -s "$KEY_FILE" ]; else security find-generic-password -a "$USER" -s "$KEY_ITEM" >/dev/null 2>&1; fi; } && ok "Claude login (team API key)" || bad "Claude API key is missing (run: bash \"$KIT/setup.sh\" --api-key)"
     elif [ -n "$a" ] && [ "$a" != none ]; then ok "Claude login ($a)"
     else bad "Claude login (run: bash \"$KIT/setup.sh\" --api-key)"
     fi
   fi
   [ -d "$VAULT/.obsidian" ] && ok "Team Vault is open in Obsidian" || bad "Team Vault: open $VAULT in Obsidian and connect Sync"
   grep -q "FILL IN" "$CFG/CLAUDE.md" 2>/dev/null && bad "CLAUDE.md: fill in the About me part ($CFG/CLAUDE.md)" || ok "CLAUDE.md"
-  if [ -s "$ALERTS/topic" ] && launchctl print "gui/$(id -u)/$AGENT" >/dev/null 2>&1 \
+  if [ "$WIN" = 1 ]; then
+    note "Phone alerts work only on a Mac, so Windows skips them."
+  elif [ -s "$ALERTS/topic" ] && launchctl print "gui/$(id -u)/$AGENT" >/dev/null 2>&1 \
       && jq -e '.hooks.Stop | tostring | contains("alerts/phone-alert.sh")' "$CFG/settings.json" >/dev/null 2>&1; then
     ok "Phone alerts (topic: $(cat "$ALERTS/topic"))"
   else
@@ -215,9 +289,14 @@ check() {
 }
 
 case "$MODE" in
-  full) install_brew; install_quill; install_cli; install_config; install_alerts; [ "$(auth_status)" = none ] && set_key; check ;;
-  config) install_config; install_alerts; check ;;
-  alerts) install_alerts; alerts_test ;;
+  full)
+    if [ "$WIN" = 1 ]; then install_win; else install_brew; install_quill; fi
+    install_cli; install_config
+    [ "$WIN" = 1 ] || install_alerts
+    [ "$(auth_status)" = none ] && set_key
+    check ;;
+  config) install_config; [ "$WIN" = 1 ] || install_alerts; check ;;
+  alerts) if [ "$WIN" = 1 ]; then note "Phone alerts work only on a Mac."; else install_alerts; alerts_test; fi ;;
   check) check ;;
   key) set_key ;;
 esac

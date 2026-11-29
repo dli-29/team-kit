@@ -1,6 +1,6 @@
 # Teammate setup
 
-This guide puts your Mac on the same Claude Code setup as the rest of the team. It takes about 45 minutes. Do it on a call with Dylan so he can help when something breaks.
+This guide puts your Mac on the same Claude Code setup as the rest of the team. It takes about 45 minutes. Do it on a call with Dylan so he can help when something breaks. On a Windows PC, use [TEAMMATE-SETUP-WINDOWS.md](TEAMMATE-SETUP-WINDOWS.md) instead.
 
 ## Before you start
 

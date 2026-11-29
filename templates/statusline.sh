@@ -1,4 +1,5 @@
 #!/bin/bash
+jq() { command jq -b "$@"; }
 input=$(cat)
 settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 nb=$' '
@@ -13,7 +14,7 @@ read -r dir model effort mid size used pct <<<"$(echo "$input" | jq -r --arg h "
   (.context_window.used_percentage // 0)
 ] | @tsv')"
 
-limit=$(jq -r --arg m "$mid" '.modelSettings[$m].autoCompactWindow // empty' "$settings" 2>/dev/null)
+limit=$(jq -r --arg m "$mid" '.modelSettings[$m].autoCompactWindow // .autoCompactWindow // empty' "$settings" 2>/dev/null)
 [ -z "$limit" ] && limit=$size
 [ "$used" -eq 0 ] 2>/dev/null && used=$(( ${pct%.*} * size / 100 ))
 
